@@ -8,15 +8,30 @@ Author: **CipherGhost** · Version: **0.2.0** · License: MIT (with attribution)
 
 ---
 
-## Install (1 minute)
+## Install (1 command — works on Kali, Ubuntu & Windows)
 
+### Linux / Kali / Ubuntu / macOS
 ```bash
-git clone https://github.com/nitin56-pro/void-sentinel.git
-cd void-sentinel
-pip install -e .
+git clone https://github.com/nitin56-pro/void-sentinel.git && cd void-sentinel && bash install.sh
 ```
+`install.sh` automatically creates a local `.venv` (avoiding Kali/Debian PEP 668 `externally-managed-environment` errors!) and sets up the global `void-sentinel` launcher in `~/.local/bin/`.
 
-Pure Python + one dependency (`pyyaml`). After installing, run **`void-sentinel`** from anywhere — or use `python -m voidsentinel` without installing.
+### Windows (PowerShell)
+```powershell
+git clone https://github.com/nitin56-pro/void-sentinel.git; cd void-sentinel; .\install.ps1
+```
+After installing on Windows, you can also just **double-click `start.bat`** anytime.
+
+### Manual / Zero-Install Fallbacks
+- **Using `pipx` (Kali/Ubuntu):** `sudo apt install -y pipx && pipx install -e .`
+- **No install (run directly):**
+  ```bash
+  # Kali/Ubuntu: sudo apt install -y python3-yaml  (usually pre-installed)
+  python3 -m voidsentinel check
+  python3 -m voidsentinel test
+  ```
+
+Pure Python + one dependency (`pyyaml`).
 
 ---
 

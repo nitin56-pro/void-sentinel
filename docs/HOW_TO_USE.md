@@ -19,25 +19,41 @@ It safely answers one simple question:
 
 ---
 
-## 2. Install (takes ~1 minute)
+## 2. Install (1 command — no errors!)
 
 Requires **Python 3.9+**.
 
+### Linux / Kali / Ubuntu / macOS
+```bash
+git clone https://github.com/nitin56-pro/void-sentinel.git && cd void-sentinel && bash install.sh
+```
+
+> **Why `bash install.sh`?** Newer Kali/Ubuntu/Debian systems block raw `pip install` with `externally-managed-environment` (PEP 668). `install.sh` automatically creates a safe `.venv` inside the folder, installs everything cleanly, and puts a `void-sentinel` launcher in `~/.local/bin/` so you never have to activate the venv manually!
+
 ### Windows (PowerShell)
 ```powershell
-git clone https://github.com/nitin56-pro/void-sentinel.git
-cd void-sentinel
-pip install -e .
+git clone https://github.com/nitin56-pro/void-sentinel.git; cd void-sentinel; .\install.ps1
 ```
+You can also **double-click `start.bat`** anytime to launch the menu.
 
-### Linux (Terminal)
-```bash
-git clone https://github.com/nitin56-pro/void-sentinel.git
-cd void-sentinel
-pip install -e .
-```
-
-*(Don't want to install? Just run `pip install -r requirements.txt` and use `python -m voidsentinel` instead of `void-sentinel`.)*
+### Manual / Fallback Options
+- **Using `pipx` (Kali / Ubuntu):**
+  ```bash
+  sudo apt install -y pipx
+  pipx install -e .
+  pipx ensurepath
+  ```
+- **Manual `venv` (if you prefer doing it yourself):**
+  ```bash
+  python3 -m venv .venv
+  source .venv/bin/activate
+  pip install -e .
+  ```
+- **No install at all (if `python3-yaml` is already installed on Kali):**
+  ```bash
+  python3 -m voidsentinel check
+  python3 -m voidsentinel test
+  ```
 
 ---
 
