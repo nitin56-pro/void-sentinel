@@ -37,6 +37,8 @@ def main():
     )
     sub = parser.add_subparsers(dest="command")
 
+    sub.add_parser("gui", help="Open the easy-to-use desktop interface")
+
     run_p = sub.add_parser("run", help="Run a detection validation campaign")
     run_p.add_argument("--execute", action="store_true",
                         help="Actually execute techniques (default is dry-run preview)")
@@ -50,6 +52,17 @@ def main():
     list_p = sub.add_parser("list", help="List all available techniques")
 
     args = parser.parse_args()
+
+    if args.command is None:
+        from .gui import launch_gui
+        launch_gui()
+        return
+
+    if args.command == "gui":
+        from .gui import launch_gui
+        launch_gui()
+        return
+
     print(BANNER)
 
     if args.command == "list":

@@ -29,10 +29,38 @@ VOID SENTINEL also never defaults to a false "pass". If there's no local audit t
 ```bash
 git clone https://github.com/nitin56-pro/void-sentinel.git
 cd void-sentinel
-pip install -r requirements.txt
+python3 -m pip install --user .
+```
+
+After installation, make sure the Python user bin directory is in `PATH`
+(usually `~/.local/bin`). Then run it like a normal Linux command:
+
+```bash
+voidsentinel
+voidsentinel gui
+voidsentinel list
+voidsentinel run
 ```
 
 ## Usage
+
+### Easy desktop interface
+
+```bash
+python -m voidsentinel gui
+```
+
+Or simply run `python -m voidsentinel` without a command. The desktop interface lets you:
+
+- choose the current Windows or Linux platform,
+- filter techniques by MITRE tactic,
+- select individual techniques or run them all,
+- use **Preview only** to safely preview a campaign without executing commands,
+- confirm authorized execution from the interface,
+- follow live progress and view artifact/detection results,
+- open the generated HTML report or reports folder.
+
+### Command line
 
 ```bash
 # See what's available
