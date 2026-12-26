@@ -27,7 +27,7 @@ VOID SENTINEL also never defaults to a false "pass". If there's no local audit t
 ## Install
 
 ```bash
-git clone <your-repo-url>
+git clone https://github.com/nitin56-pro/void-sentinel.git
 cd void-sentinel
 pip install -r requirements.txt
 ```
