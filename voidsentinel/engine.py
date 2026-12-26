@@ -1,20 +1,21 @@
 """
-VOID SENTINEL - Core Execution Engine (Purple Team: Red + Blue)
+VOID SENTINEL - Hardened Core Execution Engine (Purple Team: Red + Blue)
 Author: CipherGhost
 License: MIT
 
 Design principles:
   1. Zero heavy dependencies - pure stdlib + pyyaml only
-  2. Self-validating - every technique proves its artifact existed, not just exit code 0
-  3. Safe-by-design - every technique is inert, reversible, and cleans up automatically
-  4. Randomized indicators - unique marker per run for anti-fingerprinting & log correlation
-  5. Purple Team ready - pairs every Red simulation with Blue log sources, SIEM queries, and mitigations
+  2. Self-validating - proves each artifact existed, not just exit code 0
+  3. Safe-by-design - inert, reversible, auto-cleanup, safety-policy guarded
+  4. Cryptographically random indicators - CSPRNG markers via secrets module
+  5. Integrity-verified - SHA-256 manifest check + tamper-evident hash-chained history
+  6. Purple Team ready - pairs Red simulations with Blue logs, SIEM queries & fixes
 """
 
 import sys
 import time
 import uuid
-import random
+import secrets
 import string
 import platform
 import subprocess
@@ -28,13 +29,16 @@ except ImportError:
     print("Missing dependency. Run: pip install -r requirements.txt")
     sys.exit(1)
 
+from . import security
+
 TECHNIQUES_DIR = Path(__file__).parent / "techniques"
 HISTORY_FILE = Path.home() / ".void_sentinel" / "history.json"
 
 
 def random_suffix(n=6):
-    """Generates a random alphanumeric suffix so indicators differ every run."""
-    return "".join(random.choices(string.ascii_lowercase + string.digits, k=n))
+    """Generates a CSPRNG alphanumeric suffix so indicators differ every run."""
+    alphabet = string.ascii_lowercase + string.digits
+    return "".join(secrets.choice(alphabet) for _ in range(n))
 
 
 def detect_platform():
@@ -55,6 +59,7 @@ class TechniqueResult:
         self.log_sources = list(technique.log_sources)
         self.siem_query = technique.siem_query
         self.mitigation = technique.mitigation
+        self.integrity_status = technique.integrity_status
         self.marker = ""
         self.executed = False
         self.execution_error = None
@@ -71,11 +76,18 @@ class TechniqueResult:
 
 
 class Technique:
-    """Loads and represents one YAML-defined Purple Team technique."""
+    """Loads, validates, and executes one YAML-defined Purple Team technique."""
 
     def __init__(self, yaml_path):
-        with open(yaml_path, "r", encoding="utf-8") as f:
+        p = Path(yaml_path)
+        if p.stat().st_size > security.MAX_YAML_BYTES:
+            raise security.SecurityViolation(f"{p.name} exceeds maximum safe YAML size ({security.MAX_YAML_BYTES} bytes).")
+
+        with open(p, "r", encoding="utf-8") as f:
             data = yaml.safe_load(f)
+
+        security.validate_technique_data(data, p)
+
         self.id = data["id"]
         self.name = data["name"]
         self.tactic = data["tactic"]
@@ -87,35 +99,65 @@ class Technique:
         self.cleanup_steps = data.get("cleanup", [])
         self.risk_note = (data.get("risk_note") or "").strip()
         self.risk_level = data.get("risk_level", "low")
-        self.profiles = [p.lower() for p in data.get("profiles", ["full", "purple"])]
-        self.auditd_key = data.get("auditd_key")
-        self.event_ids = data.get("event_ids", [])
+        self.profiles = [pr.lower() for pr in data.get("profiles", ["full", "purple"])]
+        self.auditd_key = security.validate_auditd_key(data.get("auditd_key"))
+        self.event_ids = [security.validate_event_entry(e) for e in data.get("event_ids", [])]
         self.log_sources = data.get("log_sources", [])
         self.siem_query = (data.get("siem_query") or "").strip()
         self.mitigation = (data.get("mitigation") or "").strip()
-        self.yaml_path = Path(yaml_path)
+        self.yaml_path = p
+        self.integrity_status, self.integrity_detail = security.verify_technique_integrity(
+            p, TECHNIQUES_DIR
+        )
         self._context = {}
 
     def _render(self, template):
-        """Fills {{token}} placeholders in commands with per-run random values."""
+        """Fills {{token}} placeholders after strict token validation."""
+        security.validate_token_context(self._context)
+        rendered = template
         for key, val in self._context.items():
-            template = template.replace("{{" + key + "}}", str(val))
-        return template
+            rendered = rendered.replace("{{" + key + "}}", str(val))
+        security.check_command_safety(rendered)
+        return rendered
 
-    def run(self, dry_run=True):
+    def run(self, dry_run=True, allow_custom=False):
         result = TechniqueResult(self)
         start = time.time()
 
-        self._context["rand"] = random_suffix()
-        self._context["marker"] = f"vs_{random_suffix(8)}"
-        self._context["rand_port"] = str(random.randint(49152, 65000))
+        self._context = {
+            "rand": random_suffix(6),
+            "marker": f"vs_{random_suffix(8)}",
+            "rand_port": str(49152 + secrets.randbelow(65000 - 49152 + 1)),
+        }
+        security.validate_token_context(self._context)
         result.marker = self._context["marker"]
 
         if dry_run:
             result.executed = True
             result.artifact_detail = "DRY RUN - no commands executed"
             result.detection_status = "unknown"
-            result.detection_detail = "DRY RUN - pass --execute (with authorization) to validate live logs."
+            result.detection_detail = "DRY RUN - run 'void-sentinel scan' (or add --execute) to validate live logs."
+            result.duration_ms = int((time.time() - start) * 1000)
+            return result
+
+        # Refuse tampered or unverified YAML techniques unless explicitly allowed
+        if self.integrity_status == "modified" and not allow_custom:
+            result.executed = False
+            result.execution_error = (
+                f"Blocked: integrity check failed ({self.integrity_detail}). "
+                "Re-download the clean repository or run 'void-sentinel check'."
+            )
+            result.detection_detail = result.execution_error
+            result.duration_ms = int((time.time() - start) * 1000)
+            return result
+
+        if self.integrity_status == "unlisted" and not allow_custom:
+            result.executed = False
+            result.execution_error = (
+                f"Blocked: unlisted custom YAML ({self.integrity_detail}). "
+                "Inspect the file carefully and pass --allow-custom-yaml only if you trust it."
+            )
+            result.detection_detail = result.execution_error
             result.duration_ms = int((time.time() - start) * 1000)
             return result
 
@@ -131,7 +173,6 @@ class Technique:
             result.executed = False
             result.execution_error = str(e)
             result.duration_ms = int((time.time() - start) * 1000)
-            # Still attempt cleanup if anything partial was created
             self._cleanup()
             result.cleaned_up = True
             return result
@@ -179,15 +220,15 @@ class Technique:
 
     def _cleanup(self):
         for step in self.cleanup_steps:
-            cmd = self._render(step)
             try:
+                cmd = self._render(step)
                 subprocess.run(cmd, shell=True, capture_output=True, timeout=10)
             except Exception:
                 pass
 
 
 def load_techniques(target_platform=None):
-    """Discovers YAML technique files for 'windows', 'linux', or 'all'."""
+    """Discovers and validates YAML technique files for 'windows', 'linux', or 'all'."""
     if target_platform is None:
         platforms = [detect_platform()]
     elif target_platform == "all":
@@ -204,7 +245,7 @@ def load_techniques(target_platform=None):
             try:
                 techniques.append(Technique(f))
             except Exception as e:
-                print(f"Warning: failed to load {f.name}: {e}")
+                print(f"Security/Load Warning: skipped {f.name}: {e}")
     return techniques
 
 
@@ -228,7 +269,7 @@ def filter_techniques(techniques, tactic=None, profile=None, ids=None):
 
 
 def save_run_to_history(results):
-    """Appends this campaign's score to ~/.void_sentinel/history.json."""
+    """Appends this campaign's score to a tamper-evident hash-chained history.json."""
     HISTORY_FILE.parent.mkdir(parents=True, exist_ok=True)
     history = []
     if HISTORY_FILE.exists():
@@ -237,6 +278,7 @@ def save_run_to_history(results):
         except Exception:
             history = []
 
+    prev_hash = history[-1].get("entry_hash", "") if history else ""
     total = len(results)
     confirmed = sum(1 for r in results if r.artifact_confirmed)
     detected = sum(1 for r in results if r.detection_status == "detected")
@@ -249,7 +291,9 @@ def save_run_to_history(results):
         "detected": detected,
         "coverage_pct": round((detected / total) * 100, 1) if total else 0,
         "results": [r.to_dict() for r in results],
+        "prev_hash": prev_hash,
     }
+    entry["entry_hash"] = security.compute_history_hash(entry, prev_hash)
     history.append(entry)
     HISTORY_FILE.write_text(json.dumps(history, indent=2), encoding="utf-8")
     return entry

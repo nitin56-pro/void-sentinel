@@ -180,6 +180,7 @@ def generate_html_report(results, history, output_path, purple_mode=True):
     score_color = "#0F6E56" if coverage >= 70 else ("#854F0B" if coverage >= 40 else "#993C1D")
     page_html = f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none';">
 <title>VOID SENTINEL - Purple Team Detection Report</title>
 <style>
   body {{ font-family: -apple-system, 'Segoe UI', Roboto, sans-serif; background:#F5F7FA; margin:0; padding:36px 20px; color:#1F2937; }}

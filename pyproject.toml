@@ -21,4 +21,4 @@ where = ["."]
 include = ["voidsentinel*"]
 
 [tool.setuptools.package-data]
-voidsentinel = ["techniques/*/*.yaml"]
+voidsentinel = ["techniques/*/*.yaml", "techniques_manifest.json"]

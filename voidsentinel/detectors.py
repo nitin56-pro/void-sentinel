@@ -1,25 +1,23 @@
 """
-VOID SENTINEL - Detection Validators (Blue Team Telemetry Engine)
+VOID SENTINEL - Hardened Detection Validators (Blue Team Telemetry Engine)
 Author: CipherGhost
 License: MIT
 
-Actively checks the local audit trail (auditd on Linux, Windows Event Log /
-PowerShell Operational / Sysmon on Windows) for evidence that the technique's
-actions were LOGGED.
-
-If no local audit trail exists, returns 'unknown' honestly rather than
-silently assuming pass/fail.
+All subprocess invocations use argument lists (shell=False) plus strict
+allowlist/regex validation from security.py to eliminate command injection.
 """
 
 import platform
 import subprocess
 import shutil
 
+from . import security
 
-def _run(cmd, timeout=10):
+
+def _run_args(args, timeout=10):
     try:
         return subprocess.run(
-            cmd, shell=True, capture_output=True, text=True, timeout=timeout
+            args, shell=False, capture_output=True, text=True, timeout=timeout
         )
     except Exception:
         return None
@@ -27,14 +25,25 @@ def _run(cmd, timeout=10):
 
 def check_linux_detection(technique_id, start_time, end_time, auditd_key=None):
     """Checks whether Linux auditd recorded matching events in the run window."""
-    has_auditd = shutil.which("ausearch") is not None
-    auditd_running = False
-    if has_auditd:
-        proc = _run("systemctl is-active auditd 2>/dev/null || service auditd status 2>/dev/null")
-        if proc and ("active" in proc.stdout or "running" in proc.stdout):
-            auditd_running = True
+    if auditd_key is not None:
+        auditd_key = security.validate_auditd_key(auditd_key)
 
-    if not has_auditd or not auditd_running:
+    ausearch = shutil.which("ausearch")
+    auditd_running = False
+    if ausearch:
+        systemctl = shutil.which("systemctl")
+        if systemctl:
+            proc = _run_args([systemctl, "is-active", "auditd"])
+            if proc and "active" in proc.stdout:
+                auditd_running = True
+        if not auditd_running:
+            service = shutil.which("service")
+            if service:
+                proc = _run_args([service, "auditd", "status"])
+                if proc and "running" in proc.stdout.lower():
+                    auditd_running = True
+
+    if not ausearch or not auditd_running:
         return "unknown", (
             "auditd not installed or not running on this host - VOID SENTINEL "
             "cannot confirm detection. Install/enable auditd for real verdicts."
@@ -42,7 +51,7 @@ def check_linux_detection(technique_id, start_time, end_time, auditd_key=None):
 
     start_str = start_time.strftime("%m/%d/%Y %H:%M:%S")
     if auditd_key:
-        proc = _run(f"ausearch -ts '{start_str}' -k {auditd_key} 2>/dev/null")
+        proc = _run_args([ausearch, "-ts", start_str, "-k", auditd_key])
         if proc and proc.stdout.strip():
             return "detected", f"auditd recorded event(s) matching key '{auditd_key}'."
         return "missed", (
@@ -50,13 +59,12 @@ def check_linux_detection(technique_id, start_time, end_time, auditd_key=None):
             f"Verify your audit rules for {technique_id}."
         )
 
-    proc = _run(f"ausearch -ts '{start_str}' 2>/dev/null | head -n 5")
+    proc = _run_args([ausearch, "-ts", start_str])
     if proc and proc.stdout.strip():
         return "detected", "auditd recorded events in this execution window."
     return "unknown", f"No auditd key configured for {technique_id}."
 
 
-# Fallback map for legacy YAML files that do not specify event_ids
 TECHNIQUE_EVENT_ID_MAP = {
     "T1547.001": [{"log": "Security", "id": 4657}, {"log": "Microsoft-Windows-Sysmon/Operational", "id": 13}],
     "T1053.005": [{"log": "Security", "id": 4698}, {"log": "Microsoft-Windows-Sysmon/Operational", "id": 1}],
@@ -66,11 +74,12 @@ TECHNIQUE_EVENT_ID_MAP = {
 
 
 def check_windows_detection(technique_id, start_time, end_time, event_ids=None):
-    """Checks mapped Windows Event Logs (Security, PowerShell Operational, Sysmon)."""
+    """Checks allowlisted Windows Event Logs safely via shell=False."""
     if platform.system() != "Windows":
         return "unknown", "Detection check only runs on Windows hosts."
 
-    targets = event_ids or TECHNIQUE_EVENT_ID_MAP.get(technique_id) or []
+    raw_targets = event_ids or TECHNIQUE_EVENT_ID_MAP.get(technique_id) or []
+    targets = [security.validate_event_entry(e) for e in raw_targets]
     if not targets:
         return "unknown", "No Event IDs mapped for this technique yet."
 
@@ -79,22 +88,19 @@ def check_windows_detection(technique_id, start_time, end_time, event_ids=None):
     accessible_logs = 0
 
     for entry in targets:
-        log_name = entry.get("log", "Security")
-        event_id = entry.get("id")
-        if not event_id:
-            continue
+        log_name = entry["log"]
+        event_id = entry["id"]
         checked_logs.append(f"{log_name} (ID {event_id})")
 
-        # Check if the log exists and is readable (avoids false "missed" when Sysmon isn't installed)
-        probe_cmd = (
-            f'powershell -NoProfile -Command "$l = Get-WinEvent -ListLog \'{log_name}\' '
-            f'-ErrorAction SilentlyContinue; if ($l -and $l.IsEnabled) {{ '
-            f'Write-Output \'ENABLED\'; '
-            f'Get-WinEvent -FilterHashtable @{{LogName=\'{log_name}\';Id={event_id};'
-            f'StartTime=[datetime]\'{start_str}\'}} -MaxEvents 3 -ErrorAction SilentlyContinue '
-            f'| Select-Object -First 1 -ExpandProperty Id }}"'
+        ps_script = (
+            f"$l = Get-WinEvent -ListLog '{log_name}' -ErrorAction SilentlyContinue; "
+            f"if ($l -and $l.IsEnabled) {{ "
+            f"Write-Output 'ENABLED'; "
+            f"Get-WinEvent -FilterHashtable @{{LogName='{log_name}';Id={event_id};"
+            f"StartTime=[datetime]'{start_str}'}} -MaxEvents 3 -ErrorAction SilentlyContinue "
+            f"| Select-Object -First 1 -ExpandProperty Id }}"
         )
-        proc = _run(probe_cmd, timeout=12)
+        proc = _run_args(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps_script], timeout=12)
         if not proc:
             continue
         out_lines = [line.strip() for line in proc.stdout.splitlines() if line.strip()]

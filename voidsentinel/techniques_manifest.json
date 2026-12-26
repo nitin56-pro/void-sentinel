@@ -1,0 +1,23 @@
+{
+  "algorithm": "sha256",
+  "note": "Integrity manifest for built-in VOID SENTINEL technique definitions.",
+  "files": {
+    "linux/T1005_local_data_staging.yaml": "d54048d137c46b493d31ccae5590969e81f997dc8fe693a1f4e639abf49514eb",
+    "linux/T1016_network_config_discovery.yaml": "db688ae9edf71671e6ef0d25f16f8004c01ca8038f7c0200cbf6b6831031eff6",
+    "linux/T1053_003_cron_persistence.yaml": "c587ed75fef2faaa4de229328b2446f744853f2af272d51339303fc4d0ce4b7d",
+    "linux/T1059_004_tmp_shell_exec.yaml": "676ce6891607fc91d554cf95c51a38a72f898ca06c8819bf392527d9cea41c00",
+    "linux/T1070_002_log_clear_sim.yaml": "f94075aba58529189f5b51d9da1a03a92fc23571610ef9d732c65c6ae73a278e",
+    "linux/T1071_001_c2_beacon_sim.yaml": "8444fcc6bcd32d39873bc91487e8f546f720cc60d92d223506efc7e50d3877db",
+    "linux/T1082_001_privilege_discovery.yaml": "4ffc762d5367c88ad5e08ae1cbf779c5ad248fda812602a2471192689c0ec04d",
+    "linux/T1552_001_credential_file_search.yaml": "04fbbb4b6b89446bc01f4c6513ba1ecce89d3269be682fe52380535a768d5b8f",
+    "linux/T1564_001_hidden_dotfile.yaml": "55992a931e63d3d841379810640ab16dbf41c8baeb41e9d073c44556d66d12e8",
+    "windows/T1016_network_config_discovery.yaml": "afc093363881b2e15dd59761ba8a6ccc65c7e1738f966ec48f9f4832a43f2149",
+    "windows/T1053_005_scheduled_task.yaml": "b233ed4798fc5c41d60d65f41c47f447b0f6fa3bf062334a9d5b3af88351c138",
+    "windows/T1059_001_powershell_encoded.yaml": "7da989dbcad6476bc92380c7ef58eeb3041aa4a55377e09b94ef0afbf20e487e",
+    "windows/T1070_001_eventlog_clear_sim.yaml": "78e5044329f60f06d0c080d313698fb31d39d2456a6f3a8c203c192b8e4ac93d",
+    "windows/T1082_system_info_discovery.yaml": "4f1551d14012dbf0bfdd9e2540fbdf34e03ad64748eeb67ef5762d845550593b",
+    "windows/T1547_001_registry_run_key.yaml": "3217a99cfe144c9a1601ab4afe6dd6931636eab073b64872974ff1950ff71675",
+    "windows/T1552_001_credential_file_search.yaml": "1a49376ad3cdc2a81a87274750e922501b5243e15bb1de1bdcb2239896c6df82",
+    "windows/T1564_001_hidden_file_attr.yaml": "0f8f96707f14ded1a82fa299afe3019d32a8988775c4da9d2bcdb9e3029090a8"
+  }
+}
