@@ -1,0 +1,33 @@
+id: T1564.001
+name: Hidden File Attribute Simulation
+tactic: Defense Evasion
+platform: windows
+risk_level: low
+profiles: [full, evasion, purple]
+event_ids:
+  - log: Microsoft-Windows-Sysmon/Operational
+    id: 1
+log_sources:
+  - Sysmon Event ID 1 (attrib.exe with +h flag)
+  - Sysmon Event ID 11 (FileCreate in %TEMP%)
+siem_query: 'index=windows EventCode=1 Image="*\\attrib.exe" CommandLine="*+h*"'
+mitigation: >
+  Monitor attrib.exe invocations adding hidden (+h) or system (+s) attributes,
+  especially inside user-writable locations like %TEMP% or %APPDATA%.
+description: >
+  Attackers hide payloads or staging files by setting the Windows hidden file
+  attribute using attrib.exe +h. This creates a harmless decoy text file under
+  %TEMP%, sets +h on it, verifies the attribute, and deletes it in cleanup.
+risk_note: >
+  Operates exclusively on a single dummy marker file in %TEMP% and removes it
+  immediately during cleanup.
+execution:
+  - 'cmd /c "echo {{marker}} > "%TEMP%\vs_hide_{{rand}}.txt" && attrib +h "%TEMP%\vs_hide_{{rand}}.txt""'
+artifact_check:
+  command: 'attrib "%TEMP%\vs_hide_{{rand}}.txt"'
+  expect_in_output: "H"
+detection_hint: >
+  Alert on attrib.exe invoked with '+h' or '+s' flags targeting files in %TEMP%,
+  %APPDATA%, or Downloads (Sysmon Event ID 1).
+cleanup:
+  - 'cmd /c "attrib -h "%TEMP%\vs_hide_{{rand}}.txt" & del /q "%TEMP%\vs_hide_{{rand}}.txt""'

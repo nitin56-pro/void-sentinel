@@ -2,29 +2,31 @@ id: T1082.001
 name: Privilege and System Discovery Simulation
 tactic: Discovery
 platform: linux
+risk_level: low
+profiles: [quick, full, discovery, purple]
+auditd_key: recon_cmd
+log_sources:
+  - auditd execve logging (id, uname, sudo -l)
+  - Linux EDR / journald sudo authentication logs
+siem_query: 'index=linux (comm="id" OR comm="uname" OR (comm="sudo" args="*-l*"))'
+mitigation: >
+  Monitor auditd execve events for bursts of discovery commands (id, uname,
+  sudo -l) executed in sequence by the same session or service account.
 description: >
-  Early in an intrusion, adversaries run recon commands to understand
-  what privileges they have and what the system looks like (sudo -l,
-  uname -a, id). These are completely harmless read-only commands, but
-  running several of them in quick succession is a known recon pattern.
-
+  Early in an intrusion, adversaries run recon commands to understand their
+  privileges and OS details (sudo -l, uname -a, id). Running several in quick
+  succession is a textbook discovery-phase pattern.
 risk_note: >
   Entirely read-only. Output is written to a scratch file under /tmp
-  and nothing on the system is modified.
-
+  and removed immediately during cleanup.
 execution:
   - "mkdir -p /tmp/.vs_disc_{{rand}}"
   - "(echo '{{marker}}'; id; uname -a; sudo -n -l 2>&1; cat /etc/os-release 2>&1) > /tmp/.vs_disc_{{rand}}/recon.txt"
-
 artifact_check:
   command: "grep -c '{{marker}}' /tmp/.vs_disc_{{rand}}/recon.txt"
   expect_in_output: "1"
-
 detection_hint: >
-  A behavioral EDR rule should flag a single process (or short-lived
-  shell) invoking id, uname, and sudo -l within a few seconds of each
-  other -- a textbook discovery-phase pattern. Check for a rule keyed
-  on 'rapid sequential recon command execution'.
-
+  Behavioral EDR rules should flag a single shell invoking id, uname, and
+  sudo -l within a few seconds of each other.
 cleanup:
   - "rm -rf /tmp/.vs_disc_{{rand}}"

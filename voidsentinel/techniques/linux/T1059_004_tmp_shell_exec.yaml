@@ -1,0 +1,33 @@
+id: T1059.004
+name: Temporary Shell Script Execution Simulation
+tactic: Execution
+platform: linux
+risk_level: low
+profiles: [quick, full, execution, purple]
+auditd_key: tmp_exec
+log_sources:
+  - auditd rule (-w /tmp -p x -k tmp_exec)
+  - Linux EDR process execution logs
+siem_query: 'index=linux sourcetype=auditd (key="tmp_exec" OR exe="/tmp/*")'
+mitigation: >
+  Mount /tmp and /dev/shm with the 'noexec' flag where compatible, enable
+  auditd watches on executions from temporary directories, and restrict script
+  execution by untrusted service accounts.
+description: >
+  Attackers routinely drop and execute helper shell scripts in /tmp because it
+  is world-writable. This creates a harmless one-line script that prints a
+  marker, runs it, verifies the output, and deletes it in cleanup.
+risk_note: >
+  The script only echoes a random marker string to a companion temp file and
+  exits immediately. Everything is deleted in cleanup.
+execution:
+  - "printf '#!/bin/sh\necho {{marker}}\n' > /tmp/.vs_sh_{{rand}}.sh && chmod +x /tmp/.vs_sh_{{rand}}.sh"
+  - "sh /tmp/.vs_sh_{{rand}}.sh > /tmp/.vs_sh_{{rand}}.out"
+artifact_check:
+  command: "grep -c '{{marker}}' /tmp/.vs_sh_{{rand}}.out"
+  expect_in_output: "1"
+detection_hint: >
+  Alert when shell interpreters execute scripts created inside /tmp, /var/tmp,
+  or /dev/shm (auditd execve / -w /tmp -p x).
+cleanup:
+  - "rm -f /tmp/.vs_sh_{{rand}}.sh /tmp/.vs_sh_{{rand}}.out"

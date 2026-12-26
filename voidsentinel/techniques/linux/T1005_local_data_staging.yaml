@@ -1,0 +1,33 @@
+id: T1005
+name: Local Data Staging Archive Simulation
+tactic: Collection
+platform: linux
+risk_level: low
+profiles: [full, collection, purple]
+auditd_key: data_staging
+log_sources:
+  - auditd execve logging (tar/zip archiving into /tmp)
+  - Linux EDR / HIDS archive creation rules
+siem_query: 'index=linux (comm="tar" OR comm="zip" OR comm="gzip") args="*/tmp/*" args="*-c*"'
+mitigation: >
+  Monitor creation of compressed archives (.tar.gz, .zip) inside /tmp or
+  staging paths by unexpected accounts, and pair with outbound transfer
+  monitoring (DLP / egress logs).
+description: >
+  Before exfiltration, attackers commonly bundle collected files into a local
+  compressed archive in /tmp. Creates two dummy text files containing a marker,
+  archives them locally with tar, validates the archive, and removes it.
+risk_note: >
+  Operates exclusively on dummy text files created inside /tmp by this run.
+  No real user data is read and nothing is sent over the network.
+execution:
+  - "mkdir -p /tmp/.vs_stage_{{rand}}/src && echo '{{marker}} file A' > /tmp/.vs_stage_{{rand}}/src/a.txt && echo '{{marker}} file B' > /tmp/.vs_stage_{{rand}}/src/b.txt"
+  - "tar -czf /tmp/.vs_stage_{{rand}}/bundle.tar.gz -C /tmp/.vs_stage_{{rand}}/src ."
+artifact_check:
+  command: "tar -tzf /tmp/.vs_stage_{{rand}}/bundle.tar.gz"
+  expect_in_output: "a.txt"
+detection_hint: >
+  Detect tar/zip archiving files into /tmp or /var/tmp shortly before outbound
+  network connections or file-transfer utilities run.
+cleanup:
+  - "rm -rf /tmp/.vs_stage_{{rand}}"

@@ -2,32 +2,39 @@ id: T1070.001
 name: Event Log Clear Pattern Simulation (Safe Decoy Log)
 tactic: Defense Evasion
 platform: windows
+risk_level: low
+profiles: [full, evasion, purple]
+event_ids:
+  - log: Security
+    id: 1102
+  - log: Microsoft-Windows-Sysmon/Operational
+    id: 1
+log_sources:
+  - Windows Security Event ID 1102 (Audit log cleared)
+  - Sysmon Event ID 1 (wevtutil.exe process creation)
+siem_query: 'index=windows (EventCode=1102 OR (EventCode=1 Image="*\\wevtutil.exe" CommandLine="* cl *"))'
+mitigation: >
+  Forward Windows Event Logs in real time to a central SIEM so local clearing
+  cannot erase history, restrict log-management privileges, and alert immediately
+  on Event ID 1102 or wevtutil clear commands.
 description: >
   Real attackers run 'wevtutil cl Security' to destroy evidence. We
   NEVER touch a real Windows event log. Instead we create a custom
   decoy event log/source via wevtutil, write one entry, then clear
   THAT decoy log -- producing the same wevtutil clear signature
   without destroying anything real.
-
 risk_note: >
   Creates and clears a custom event log named VS_{{marker}} only.
   The command to clear the real Security or System log is never
   executed by this tool under any circumstance.
-
 execution:
-  - "powershell -Command \"New-EventLog -LogName 'VS_{{marker}}' -Source 'VoidSentinel' -ErrorAction SilentlyContinue; Write-EventLog -LogName 'VS_{{marker}}' -Source 'VoidSentinel' -EventId 1 -Message '{{marker}}'\""
-  - "wevtutil cl \"VS_{{marker}}\""
-
+  - 'powershell -NoProfile -Command "New-EventLog -LogName ''VS_{{marker}}'' -Source ''VoidSentinel'' -ErrorAction SilentlyContinue; Write-EventLog -LogName ''VS_{{marker}}'' -Source ''VoidSentinel'' -EventId 1 -Message ''{{marker}}''"'
+  - 'wevtutil cl "VS_{{marker}}"'
 artifact_check:
-  command: "powershell -Command \"(Get-WinEvent -ListLog 'VS_{{marker}}').RecordCount\""
+  command: 'powershell -NoProfile -Command "(Get-WinEvent -ListLog ''VS_{{marker}}'').RecordCount"'
   expect_in_output: "0"
-
 detection_hint: >
-  Windows Security Event ID 1102 (The audit log was cleared) fires
-  whenever ANY event log is cleared via wevtutil, including this
-  decoy log. Check your SIEM for Event ID 1102 within the run's
-  timestamp window -- this is the exact telemetry a real log-wipe
-  attack would generate.
-
+  Windows Security Event ID 1102 (The audit log was cleared) or Sysmon Event ID 1
+  for wevtutil.exe with the 'cl' flag. Check your SIEM within the run's timestamp window.
 cleanup:
-  - "powershell -Command \"Remove-EventLog -LogName 'VS_{{marker}}' -ErrorAction SilentlyContinue\""
+  - 'powershell -NoProfile -Command "Remove-EventLog -LogName ''VS_{{marker}}'' -ErrorAction SilentlyContinue"'

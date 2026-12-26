@@ -1,0 +1,34 @@
+id: T1016
+name: Network Configuration Discovery Simulation
+tactic: Discovery
+platform: windows
+risk_level: low
+profiles: [full, discovery, purple]
+event_ids:
+  - log: Microsoft-Windows-Sysmon/Operational
+    id: 1
+log_sources:
+  - Sysmon Event ID 1 (ipconfig.exe / route.exe process creation)
+  - Windows Security Event ID 4688 (Process creation logging)
+siem_query: 'index=windows (EventCode=1 OR EventCode=4688) (Image="*\\ipconfig.exe" OR Image="*\\route.exe" OR Image="*\\arp.exe")'
+mitigation: >
+  Baseline normal admin network discovery activity and trigger correlation alerts
+  when network reconnaissance commands execute alongside other discovery tools
+  or from non-admin endpoints.
+description: >
+  Simulates local network configuration enumeration (ipconfig and route print)
+  used by attackers to understand subnets, gateways, and DNS settings before
+  lateral movement. No packets are sent over the network.
+risk_note: >
+  Read-only local commands redirected to a temp file under %TEMP% and removed
+  immediately during cleanup. Zero network scanning or outbound traffic.
+execution:
+  - 'cmd /c "(echo {{marker}} & ipconfig /all & route print) > "%TEMP%\vs_net_{{rand}}.txt""'
+artifact_check:
+  command: 'findstr /C:"{{marker}}" "%TEMP%\vs_net_{{rand}}.txt"'
+  expect_in_output: "{{marker}}"
+detection_hint: >
+  Look for ipconfig.exe /all and route.exe executed rapidly under a single
+  shell process (Sysmon ID 1 or Security ID 4688).
+cleanup:
+  - 'del /q "%TEMP%\vs_net_{{rand}}.txt"'

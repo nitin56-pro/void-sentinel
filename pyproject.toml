@@ -1,26 +1,24 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=61.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "void-sentinel"
-version = "0.1.0"
-description = "A safe-by-design detection validation engine"
+version = "0.2.0"
+description = "Safe-by-design Purple Team detection validation engine mapped to MITRE ATT&CK"
 readme = "README.md"
 requires-python = ">=3.9"
-license = { text = "MIT" }
-authors = [
-  { name = "CipherGhost" }
-]
-dependencies = [
-  "pyyaml>=6.0",
-]
+license = {text = "MIT (with attribution)"}
+authors = [{name = "CipherGhost"}]
+dependencies = ["pyyaml>=6.0"]
 
 [project.scripts]
+void-sentinel = "voidsentinel.cli:main"
 voidsentinel = "voidsentinel.cli:main"
 
 [tool.setuptools.packages.find]
+where = ["."]
 include = ["voidsentinel*"]
 
 [tool.setuptools.package-data]
-voidsentinel = ["techniques/**/*.yaml"]
+voidsentinel = ["techniques/*/*.yaml"]

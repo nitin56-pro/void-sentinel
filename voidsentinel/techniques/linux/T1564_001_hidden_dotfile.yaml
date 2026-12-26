@@ -1,0 +1,30 @@
+id: T1564.001
+name: Hidden Dotfile Staging Simulation
+tactic: Defense Evasion
+platform: linux
+risk_level: low
+profiles: [full, evasion, purple]
+auditd_key: hidden_file
+log_sources:
+  - auditd watches on /tmp hidden path creation
+  - File Integrity Monitoring (FIM) / HIDS
+siem_query: 'index=linux sourcetype=auditd path="/tmp/.*" syscall="openat"'
+mitigation: >
+  Monitor creation of hidden files and directories (leading '.') in /tmp,
+  /var/tmp, and service home directories outside normal user shell profiles.
+description: >
+  Adversaries prefix dropped files or staging directories with '.' so they
+  stay hidden from basic 'ls' listings. Creates a harmless hidden directory
+  and marker file under /tmp, confirms it exists, and cleans it up.
+risk_note: >
+  Creates only a single dummy dotfile inside /tmp and deletes it in cleanup.
+execution:
+  - "mkdir -p /tmp/.vs_hide_{{rand}} && echo '{{marker}}' > /tmp/.vs_hide_{{rand}}/.cfg_{{rand}}"
+artifact_check:
+  command: "ls -la /tmp/.vs_hide_{{rand}}/.cfg_{{rand}}"
+  expect_in_output: ".cfg_{{rand}}"
+detection_hint: >
+  Alert on newly created dotfiles/directories under /tmp or /dev/shm created
+  by non-interactive or unexpected processes.
+cleanup:
+  - "rm -rf /tmp/.vs_hide_{{rand}}"

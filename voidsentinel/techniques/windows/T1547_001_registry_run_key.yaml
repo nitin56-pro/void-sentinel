@@ -2,29 +2,37 @@ id: T1547.001
 name: Registry Run Key Persistence Simulation
 tactic: Persistence
 platform: windows
+risk_level: low
+profiles: [quick, full, persistence, purple]
+event_ids:
+  - log: Security
+    id: 4657
+  - log: Microsoft-Windows-Sysmon/Operational
+    id: 13
+log_sources:
+  - Sysmon Event ID 13 (Registry value set)
+  - Windows Security Event ID 4657 (Registry value modified)
+siem_query: 'index=windows (EventCode=13 OR EventCode=4657) TargetObject="*\\CurrentVersion\\Run*"'
+mitigation: >
+  Enable Sysmon Event ID 13 monitoring on Run/RunOnce registry keys, restrict
+  unnecessary startup entries via Group Policy/EDR, and correlate new entries
+  with parent process lineage.
 description: >
   Simulates the most common Windows persistence technique - adding a
   value under HKCU Run key. Uses a harmless command (calc.exe path
   that never actually gets triggered since we remove it immediately)
   purely to test whether your EDR flags new Run key writes.
-
 risk_note: >
   Writes to HKCU (current user hive only, never HKLM/system-wide).
   The value is removed in cleanup within the same run. Never actually
-  launches anything - it is removed before any logon event could fire it.
-
+  launches anything.
 execution:
-  - "reg add HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run /v VS_{{marker}} /t REG_SZ /d \"C:\\Windows\\System32\\calc.exe\" /f"
-
+  - 'reg add HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v VS_{{marker}} /t REG_SZ /d "C:\Windows\System32\calc.exe" /f'
 artifact_check:
-  command: "reg query HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run /v VS_{{marker}}"
+  command: 'reg query HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v VS_{{marker}}'
   expect_in_output: "VS_{{marker}}"
-
 detection_hint: >
   Sysmon Event ID 13 (Registry value set) targeting the Run key path,
-  or Windows Defender for Identity / EDR registry-monitoring rule.
-  Check your SIEM for a RegistryEvent on this exact key within the
-  run's timestamp window.
-
+  or Windows Security Event ID 4657 if Registry auditing is enabled.
 cleanup:
-  - "reg delete HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run /v VS_{{marker}} /f"
+  - 'reg delete HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v VS_{{marker}} /f'

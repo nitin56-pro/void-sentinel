@@ -1,24 +1,19 @@
 """
-VOID SENTINEL - Detection Validators
+VOID SENTINEL - Detection Validators (Blue Team Telemetry Engine)
 Author: CipherGhost
 License: MIT
 
-This module closes the gap that Atomic Red Team leaves open: it doesn't
-just execute a technique and hope you're watching your SIEM. It actively
-checks the local audit trail (auditd/journald on Linux, Windows Event Log
-on Windows) for evidence that the technique's actions were LOGGED -- which
-is the actual question a blue team cares about ("would we have seen this?").
+Actively checks the local audit trail (auditd on Linux, Windows Event Log /
+PowerShell Operational / Sysmon on Windows) for evidence that the technique's
+actions were LOGGED.
 
-If no local audit trail exists at all, the result is honestly reported as
-"unknown" rather than silently defaulting to pass/fail -- this avoids the
-"false sense of security" failure mode that Caldera's own documentation
-warns about.
+If no local audit trail exists, returns 'unknown' honestly rather than
+silently assuming pass/fail.
 """
 
 import platform
 import subprocess
 import shutil
-from datetime import datetime, timedelta, timezone
 
 
 def _run(cmd, timeout=10):
@@ -30,13 +25,8 @@ def _run(cmd, timeout=10):
         return None
 
 
-def check_linux_detection(technique_id, start_time, end_time):
-    """Checks whether Linux audit tooling (auditd, journald) recorded
-    anything in the execution window. Returns (status, detail).
-
-    status is one of: 'detected', 'missed', 'unknown'
-    """
-    # Does auditd even exist and is it running?
+def check_linux_detection(technique_id, start_time, end_time, auditd_key=None):
+    """Checks whether Linux auditd recorded matching events in the run window."""
     has_auditd = shutil.which("ausearch") is not None
     auditd_running = False
     if has_auditd:
@@ -46,61 +36,87 @@ def check_linux_detection(technique_id, start_time, end_time):
 
     if not has_auditd or not auditd_running:
         return "unknown", (
-            "auditd not installed/running on this host - VOID SENTINEL "
-            "cannot confirm whether a real SIEM would have seen this. "
-            "Install auditd to get a real detected/missed verdict."
+            "auditd not installed or not running on this host - VOID SENTINEL "
+            "cannot confirm detection. Install/enable auditd for real verdicts."
         )
 
-    # auditd is running - search for any audit events in the time window
     start_str = start_time.strftime("%m/%d/%Y %H:%M:%S")
-    proc = _run(f"ausearch -ts '{start_str}' -k cron_change 2>/dev/null")
+    if auditd_key:
+        proc = _run(f"ausearch -ts '{start_str}' -k {auditd_key} 2>/dev/null")
+        if proc and proc.stdout.strip():
+            return "detected", f"auditd recorded event(s) matching key '{auditd_key}'."
+        return "missed", (
+            f"auditd is running, but no event matched key '{auditd_key}' in this window. "
+            f"Verify your audit rules for {technique_id}."
+        )
+
+    proc = _run(f"ausearch -ts '{start_str}' 2>/dev/null | head -n 5")
     if proc and proc.stdout.strip():
-        return "detected", "auditd recorded a matching event in this window."
-
-    return "missed", (
-        "auditd is running but no matching audit rule/event was found. "
-        "Consider adding: auditctl -w /var/spool/cron -p wa -k cron_change"
-    )
+        return "detected", "auditd recorded events in this execution window."
+    return "unknown", f"No auditd key configured for {technique_id}."
 
 
-def check_windows_detection(technique_id, start_time, end_time, event_id_hint=None):
-    """Checks Windows Event Log for a matching event in the execution
-    window using PowerShell Get-WinEvent. Only runs on actual Windows;
-    returns 'unknown' gracefully on any other OS so the engine never
-    crashes when run cross-platform during development."""
-    if platform.system() != "Windows":
-        return "unknown", "Detection check only runs on Windows hosts."
-
-    if not event_id_hint:
-        return "unknown", "No specific Event ID mapped for this technique yet."
-
-    start_str = start_time.strftime("%m/%d/%Y %H:%M:%S")
-    ps_cmd = (
-        f'powershell -Command "Get-WinEvent -FilterHashtable @{{LogName=\'Security\';'
-        f"Id={event_id_hint};StartTime='{start_str}'}} -MaxEvents 5 "
-        f'-ErrorAction SilentlyContinue | Select-Object -First 1"'
-    )
-    proc = _run(ps_cmd)
-    if proc and proc.returncode == 0 and proc.stdout.strip():
-        return "detected", f"Event ID {event_id_hint} found in Security log for this window."
-    return "missed", (
-        f"No Event ID {event_id_hint} found. Check that Audit Policy is "
-        f"enabled for this event category (auditpol /get /category:*)."
-    )
-
-
+# Fallback map for legacy YAML files that do not specify event_ids
 TECHNIQUE_EVENT_ID_MAP = {
-    "T1547.001": 4657,  # Registry value modified
-    "T1053.005": 4698,  # Scheduled task created
-    "T1070.001": 1102,  # Audit log cleared
-    "T1059.001": 4104,  # PowerShell script block logging
+    "T1547.001": [{"log": "Security", "id": 4657}, {"log": "Microsoft-Windows-Sysmon/Operational", "id": 13}],
+    "T1053.005": [{"log": "Security", "id": 4698}, {"log": "Microsoft-Windows-Sysmon/Operational", "id": 1}],
+    "T1070.001": [{"log": "Security", "id": 1102}, {"log": "Microsoft-Windows-Sysmon/Operational", "id": 1}],
+    "T1059.001": [{"log": "Microsoft-Windows-PowerShell/Operational", "id": 4104}, {"log": "Microsoft-Windows-Sysmon/Operational", "id": 1}],
 }
 
 
-def validate_detection(technique_id, start_time, end_time):
+def check_windows_detection(technique_id, start_time, end_time, event_ids=None):
+    """Checks mapped Windows Event Logs (Security, PowerShell Operational, Sysmon)."""
+    if platform.system() != "Windows":
+        return "unknown", "Detection check only runs on Windows hosts."
+
+    targets = event_ids or TECHNIQUE_EVENT_ID_MAP.get(technique_id) or []
+    if not targets:
+        return "unknown", "No Event IDs mapped for this technique yet."
+
+    start_str = start_time.strftime("%Y-%m-%dT%H:%M:%S")
+    checked_logs = []
+    accessible_logs = 0
+
+    for entry in targets:
+        log_name = entry.get("log", "Security")
+        event_id = entry.get("id")
+        if not event_id:
+            continue
+        checked_logs.append(f"{log_name} (ID {event_id})")
+
+        # Check if the log exists and is readable (avoids false "missed" when Sysmon isn't installed)
+        probe_cmd = (
+            f'powershell -NoProfile -Command "$l = Get-WinEvent -ListLog \'{log_name}\' '
+            f'-ErrorAction SilentlyContinue; if ($l -and $l.IsEnabled) {{ '
+            f'Write-Output \'ENABLED\'; '
+            f'Get-WinEvent -FilterHashtable @{{LogName=\'{log_name}\';Id={event_id};'
+            f'StartTime=[datetime]\'{start_str}\'}} -MaxEvents 3 -ErrorAction SilentlyContinue '
+            f'| Select-Object -First 1 -ExpandProperty Id }}"'
+        )
+        proc = _run(probe_cmd, timeout=12)
+        if not proc:
+            continue
+        out_lines = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+        if "ENABLED" in out_lines:
+            accessible_logs += 1
+            if str(event_id) in out_lines:
+                return "detected", f"Matched Event ID {event_id} in '{log_name}' during this run window."
+
+    if accessible_logs == 0:
+        return "unknown", (
+            f"None of the target logs were accessible/enabled ({', '.join(checked_logs)}). "
+            "Run elevated or install/enable Sysmon & Script Block Logging for real verdicts."
+        )
+
+    return "missed", (
+        f"Checked {', '.join(checked_logs)} - no matching event found. "
+        "Review Audit Policy (auditpol /get /category:*), PowerShell logging, or Sysmon rules."
+    )
+
+
+def validate_detection(technique_id, start_time, end_time, auditd_key=None, event_ids=None):
     """Dispatches to the correct platform validator."""
     if platform.system() == "Windows":
-        event_id = TECHNIQUE_EVENT_ID_MAP.get(technique_id)
-        return check_windows_detection(technique_id, start_time, end_time, event_id)
-    else:
-        return check_linux_detection(technique_id, start_time, end_time)
+        return check_windows_detection(technique_id, start_time, end_time, event_ids=event_ids)
+    return check_linux_detection(technique_id, start_time, end_time, auditd_key=auditd_key)

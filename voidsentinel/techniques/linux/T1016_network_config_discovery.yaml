@@ -1,0 +1,31 @@
+id: T1016
+name: Network Configuration Discovery Simulation
+tactic: Discovery
+platform: linux
+risk_level: low
+profiles: [full, discovery, purple]
+auditd_key: net_recon
+log_sources:
+  - auditd execve logging (ip, ss, ifconfig)
+  - Linux EDR / process accounting telemetry
+siem_query: 'index=linux (comm="ip" OR comm="ss" OR comm="ifconfig")'
+mitigation: >
+  Track non-admin execution of network enumeration utilities (ip, ss, netstat)
+  and correlate with subsequent lateral movement or outbound connection alerts.
+description: >
+  Simulates read-only network configuration and socket discovery (ip addr,
+  ip route, ss -tuln) used by attackers to map local interfaces and listeners.
+risk_note: >
+  Read-only local commands redirected to a scratch file under /tmp and removed
+  immediately during cleanup. Zero network packets transmitted.
+execution:
+  - "mkdir -p /tmp/.vs_net_{{rand}}"
+  - "(echo '{{marker}}'; ip addr 2>&1; ip route 2>&1; ss -tuln 2>&1) > /tmp/.vs_net_{{rand}}/net.txt"
+artifact_check:
+  command: "grep -c '{{marker}}' /tmp/.vs_net_{{rand}}/net.txt"
+  expect_in_output: "1"
+detection_hint: >
+  Look for rapid sequential invocation of ip/ss/route utilities from a single
+  shell process in auditd or EDR process logs.
+cleanup:
+  - "rm -rf /tmp/.vs_net_{{rand}}"
