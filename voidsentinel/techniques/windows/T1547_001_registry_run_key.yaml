@@ -1,0 +1,30 @@
+id: T1547.001
+name: Registry Run Key Persistence Simulation
+tactic: Persistence
+platform: windows
+description: >
+  Simulates the most common Windows persistence technique - adding a
+  value under HKCU Run key. Uses a harmless command (calc.exe path
+  that never actually gets triggered since we remove it immediately)
+  purely to test whether your EDR flags new Run key writes.
+
+risk_note: >
+  Writes to HKCU (current user hive only, never HKLM/system-wide).
+  The value is removed in cleanup within the same run. Never actually
+  launches anything - it is removed before any logon event could fire it.
+
+execution:
+  - "reg add HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run /v VS_{{marker}} /t REG_SZ /d \"C:\\Windows\\System32\\calc.exe\" /f"
+
+artifact_check:
+  command: "reg query HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run /v VS_{{marker}}"
+  expect_in_output: "VS_{{marker}}"
+
+detection_hint: >
+  Sysmon Event ID 13 (Registry value set) targeting the Run key path,
+  or Windows Defender for Identity / EDR registry-monitoring rule.
+  Check your SIEM for a RegistryEvent on this exact key within the
+  run's timestamp window.
+
+cleanup:
+  - "reg delete HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run /v VS_{{marker}} /f"

@@ -1,0 +1,30 @@
+id: T1059.001
+name: PowerShell Encoded Command Simulation
+tactic: Execution
+platform: windows
+description: >
+  Attackers use base64-encoded PowerShell (-EncodedCommand) to evade
+  simple string-matching detections. This runs a harmless encoded
+  command (just writes a marker file) so you can test whether your
+  EDR decodes and inspects -EncodedCommand payloads.
+
+risk_note: >
+  The encoded payload only ever writes one marker file under
+  %TEMP% and is removed in cleanup. No persistence, no network
+  activity, no destructive action of any kind.
+
+execution:
+  - "powershell -EncodedCommand $([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes('Set-Content -Path \"$env:TEMP\\vs_{{marker}}.txt\" -Value \"{{marker}}\"')))"
+
+artifact_check:
+  command: "type \"%TEMP%\\vs_{{marker}}.txt\""
+  expect_in_output: "{{marker}}"
+
+detection_hint: >
+  Sysmon Event ID 1 (process creation) for powershell.exe with
+  -EncodedCommand or -enc flag, or PowerShell Script Block Logging
+  (Event ID 4104) showing the decoded content. Check your SIEM for
+  a process creation event matching this pattern.
+
+cleanup:
+  - "del \"%TEMP%\\vs_{{marker}}.txt\""

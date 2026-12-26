@@ -1,0 +1,31 @@
+id: T1070.002
+name: Log File Clearing Simulation (Indicator of Defense Evasion)
+tactic: Defense Evasion
+platform: linux
+description: >
+  Real adversaries clear logs to cover their tracks (e.g. truncating
+  auth.log, wtmp). We never touch real system logs. Instead we create
+  a decoy log file, write to it, then truncate it the same way a real
+  attacker would truncate a real log -- producing the exact file-size
+  and mtime signature your file-integrity monitor should be watching for.
+
+risk_note: >
+  Operates ONLY on a decoy file under /tmp created by this run.
+  Never touches /var/log or any real system log.
+
+execution:
+  - "mkdir -p /tmp/.vs_logs_{{rand}} && echo '{{marker}} test log line' > /tmp/.vs_logs_{{rand}}/decoy.log"
+  - "truncate -s 0 /tmp/.vs_logs_{{rand}}/decoy.log"
+
+artifact_check:
+  command: "test -f /tmp/.vs_logs_{{rand}}/decoy.log && test $(stat -c%s /tmp/.vs_logs_{{rand}}/decoy.log) -eq 0 && echo TRUNCATED"
+  expect_in_output: "TRUNCATED"
+
+detection_hint: >
+  A File Integrity Monitoring tool (auditd, Wazuh, OSSEC) should flag a
+  log file whose size drops to zero unexpectedly. Check for auditd rule:
+  '-w /var/log -p wa -k log_tamper' and whether it would have caught this
+  pattern on a real log path.
+
+cleanup:
+  - "rm -rf /tmp/.vs_logs_{{rand}}"

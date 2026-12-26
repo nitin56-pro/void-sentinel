@@ -1,0 +1,30 @@
+id: T1082.001
+name: Privilege and System Discovery Simulation
+tactic: Discovery
+platform: linux
+description: >
+  Early in an intrusion, adversaries run recon commands to understand
+  what privileges they have and what the system looks like (sudo -l,
+  uname -a, id). These are completely harmless read-only commands, but
+  running several of them in quick succession is a known recon pattern.
+
+risk_note: >
+  Entirely read-only. Output is written to a scratch file under /tmp
+  and nothing on the system is modified.
+
+execution:
+  - "mkdir -p /tmp/.vs_disc_{{rand}}"
+  - "(echo '{{marker}}'; id; uname -a; sudo -n -l 2>&1; cat /etc/os-release 2>&1) > /tmp/.vs_disc_{{rand}}/recon.txt"
+
+artifact_check:
+  command: "grep -c '{{marker}}' /tmp/.vs_disc_{{rand}}/recon.txt"
+  expect_in_output: "1"
+
+detection_hint: >
+  A behavioral EDR rule should flag a single process (or short-lived
+  shell) invoking id, uname, and sudo -l within a few seconds of each
+  other -- a textbook discovery-phase pattern. Check for a rule keyed
+  on 'rapid sequential recon command execution'.
+
+cleanup:
+  - "rm -rf /tmp/.vs_disc_{{rand}}"

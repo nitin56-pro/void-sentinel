@@ -1,0 +1,29 @@
+id: T1053.005
+name: Scheduled Task Persistence Simulation
+tactic: Persistence
+platform: windows
+description: >
+  Adversaries frequently use schtasks.exe to establish persistence.
+  This creates a scheduled task that is disabled immediately after
+  creation (so it can never actually fire) purely to generate the
+  Task Scheduler event your detection stack should be watching for.
+
+risk_note: >
+  Task is created in a disabled state and points to a harmless
+  'whoami' command. It is deleted in cleanup within the same run
+  and never has a chance to execute on its own schedule.
+
+execution:
+  - "schtasks /create /tn \"VS_{{marker}}\" /tr \"cmd.exe /c whoami\" /sc once /st 23:59 /ST 23:59 /disable /f"
+
+artifact_check:
+  command: "schtasks /query /tn \"VS_{{marker}}\""
+  expect_in_output: "VS_{{marker}}"
+
+detection_hint: >
+  Windows Security Event ID 4698 (A scheduled task was created) or
+  Sysmon Event ID 1 for schtasks.exe execution with /create flag.
+  Check your SIEM for this event ID within the run's timestamp window.
+
+cleanup:
+  - "schtasks /delete /tn \"VS_{{marker}}\" /f"

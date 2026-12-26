@@ -1,0 +1,29 @@
+id: T1053.003
+name: Cron Job Persistence Simulation
+tactic: Persistence
+platform: linux
+description: >
+  Simulates how an adversary establishes persistence via a cron job.
+  Creates a harmless cron entry (echoes a marker to a temp file) that
+  would trigger detection rules looking for new/modified crontabs.
+
+risk_note: >
+  Fully reversible. The cron entry only ever runs 'echo' to a temp file
+  it is removed before the user sees any output, and cleanup runs even
+  if validation fails.
+
+execution:
+  - "(crontab -l 2>/dev/null; echo '* * * * * echo {{marker}} > /tmp/.vs_{{rand}} 2>&1') | crontab -"
+
+artifact_check:
+  command: "crontab -l 2>/dev/null | grep -c '{{marker}}'"
+  expect_in_output: "1"
+
+detection_hint: >
+  A SIEM/EDR rule should alert on: crontab modification events, or
+  auditd rule '-w /var/spool/cron -p wa -k cron_change'. Check your
+  log source for a crontab write event within this run's timestamp.
+
+cleanup:
+  - "crontab -l 2>/dev/null | grep -v '{{marker}}' | crontab -"
+  - "rm -f /tmp/.vs_{{rand}}"

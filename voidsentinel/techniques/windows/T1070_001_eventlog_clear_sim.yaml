@@ -1,0 +1,33 @@
+id: T1070.001
+name: Event Log Clear Pattern Simulation (Safe Decoy Log)
+tactic: Defense Evasion
+platform: windows
+description: >
+  Real attackers run 'wevtutil cl Security' to destroy evidence. We
+  NEVER touch a real Windows event log. Instead we create a custom
+  decoy event log/source via wevtutil, write one entry, then clear
+  THAT decoy log -- producing the same wevtutil clear signature
+  without destroying anything real.
+
+risk_note: >
+  Creates and clears a custom event log named VS_{{marker}} only.
+  The command to clear the real Security or System log is never
+  executed by this tool under any circumstance.
+
+execution:
+  - "powershell -Command \"New-EventLog -LogName 'VS_{{marker}}' -Source 'VoidSentinel' -ErrorAction SilentlyContinue; Write-EventLog -LogName 'VS_{{marker}}' -Source 'VoidSentinel' -EventId 1 -Message '{{marker}}'\""
+  - "wevtutil cl \"VS_{{marker}}\""
+
+artifact_check:
+  command: "powershell -Command \"(Get-WinEvent -ListLog 'VS_{{marker}}').RecordCount\""
+  expect_in_output: "0"
+
+detection_hint: >
+  Windows Security Event ID 1102 (The audit log was cleared) fires
+  whenever ANY event log is cleared via wevtutil, including this
+  decoy log. Check your SIEM for Event ID 1102 within the run's
+  timestamp window -- this is the exact telemetry a real log-wipe
+  attack would generate.
+
+cleanup:
+  - "powershell -Command \"Remove-EventLog -LogName 'VS_{{marker}}' -ErrorAction SilentlyContinue\""
