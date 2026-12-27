@@ -12,6 +12,8 @@ Super-simple one-word commands for anyone:
     void-sentinel learn        # Plain-English guide (Red/Blue/Purple + MITRE + SIEM)
     void-sentinel check        # Security self-check (SHA-256 integrity + history + logs)
     void-sentinel list         # Show all available techniques
+    void-sentinel tui          # Interactive terminal UI (optional: .[watch])
+    void-sentinel watch        # Live packet / connection / process monitor
     void-sentinel gui          # Open Desktop GUI
 
 Power-user / Nmap-style flags also supported:
@@ -69,6 +71,8 @@ simple commands (for everyone):
   void-sentinel learn           Beginner guide (Red, Blue, Purple, MITRE)
   void-sentinel check           Verify file integrity (SHA-256) & readiness
   void-sentinel list            List all available tests
+  void-sentinel tui             Interactive terminal UI (needs .[watch])
+  void-sentinel watch           Live packet/connection/process monitor
   void-sentinel gui             Open the Desktop GUI
 
 nmap-style flags (for power users):
@@ -336,6 +340,19 @@ def _execute_campaign(
         webbrowser.open(f"file://{report_path.resolve()}")
 
 
+def _launch_tui(start_in_watch=False):
+    """Launches the optional Textual TUI / Live Watch dashboard gracefully."""
+    try:
+        from . import tui
+    except ImportError:
+        print("\nTUI / Live Watch requires optional dependencies (textual, psutil, scapy).")
+        print("Install them cleanly inside your venv with:")
+        print('  pip install -e ".[watch]"')
+        print("  (or on Kali/Linux: bash install.sh --with-watch)")
+        return
+    tui.run_tui(start_in_watch=start_in_watch)
+
+
 def _interactive_wizard():
     """Friendly step-by-step interactive menu for normal users."""
     print(BANNER)
@@ -350,11 +367,13 @@ def _interactive_wizard():
     print("  5) Security Self-Check(void-sentinel check — SHA-256 integrity)")
     print("  6) Run by MITRE Tactic")
     print("  7) List all tests (Windows & Linux)")
-    print("  8) Open Desktop GUI")
-    print("  9) Exit\n")
+    print("  8) Terminal UI / TUI  (void-sentinel tui   — optional .[watch])")
+    print("  9) Live Watch Mode    (void-sentinel watch — packets/conns/procs)")
+    print(" 10) Open Desktop GUI")
+    print(" 11) Exit\n")
 
     try:
-        choice = input("Select [1-9]: ").strip()
+        choice = input("Select [1-11]: ").strip()
     except (EOFError, KeyboardInterrupt):
         print("\nExiting.")
         return
@@ -379,6 +398,10 @@ def _interactive_wizard():
     elif choice == "7":
         _print_technique_list(engine.load_techniques("all"))
     elif choice == "8":
+        _launch_tui(start_in_watch=False)
+    elif choice == "9":
+        _launch_tui(start_in_watch=True)
+    elif choice == "10":
         from .gui import launch_gui
         launch_gui()
     else:
@@ -424,6 +447,8 @@ def _build_parser():
     sub.add_parser("learn", help="Plain-English guide to Red/Blue/Purple & MITRE ATT&CK")
     sub.add_parser("guide", help="Plain-English guide to Red/Blue/Purple & MITRE ATT&CK")
     sub.add_parser("check", help="Security & SHA-256 integrity self-check")
+    sub.add_parser("tui", help="Launch interactive terminal UI (optional: .[watch])")
+    sub.add_parser("watch", help="Launch live packet/connection/process monitor")
     sub.add_parser("gui", help="Launch the desktop GUI interface")
     list_p = sub.add_parser("list", help="List available techniques")
     list_p.add_argument("--platform", choices=["linux", "windows", "all"], default=None)
@@ -459,6 +484,14 @@ def main():
 
     if (args.command is None and not has_top_action) or args.command in ("start", "wizard"):
         _interactive_wizard()
+        return
+
+    if args.command == "tui":
+        _launch_tui(start_in_watch=False)
+        return
+
+    if args.command == "watch":
+        _launch_tui(start_in_watch=True)
         return
 
     if args.gui or args.command == "gui":

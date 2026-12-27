@@ -8,6 +8,11 @@ APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 VENV_DIR="$APP_DIR/.venv"
 BIN_DIR="$HOME/.local/bin"
 LAUNCHER="$BIN_DIR/void-sentinel"
+WITH_WATCH=0
+
+if [ "${1:-}" = "--with-watch" ]; then
+  WITH_WATCH=1
+fi
 
 echo ""
 echo "=== VOID SENTINEL Installer (Linux / Kali / Ubuntu) ==="
@@ -44,7 +49,12 @@ fi
 
 echo "[2/3] Installing VOID SENTINEL inside .venv..."
 "$VENV_DIR/bin/pip" install --quiet --upgrade pip >/dev/null 2>&1 || true
-"$VENV_DIR/bin/pip" install --quiet -e "$APP_DIR"
+if [ "$WITH_WATCH" -eq 1 ]; then
+  echo "      (including optional TUI & Live Watch: textual, psutil, scapy)"
+  "$VENV_DIR/bin/pip" install --quiet -e "${APP_DIR}[watch]"
+else
+  "$VENV_DIR/bin/pip" install --quiet -e "$APP_DIR"
+fi
 
 echo "[3/3] Creating global launcher: $LAUNCHER"
 mkdir -p "$BIN_DIR"

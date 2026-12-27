@@ -2,7 +2,7 @@
 
 **Simple, hardened, safe-by-design Purple Team (Red + Blue) detection validation engine.**
 
-Author: **CipherGhost** · Version: **0.2.0** · License: MIT (with attribution) · Part of the VOID CIPHER / CipherGhost Series
+Author: **CipherGhost** · Version: **0.3.0** · License: MIT (with attribution) · Part of the VOID CIPHER / CipherGhost Series
 
 > New here? Start with the full beginner guide: **[docs/HOW_TO_USE.md](./docs/HOW_TO_USE.md)**
 
@@ -46,7 +46,29 @@ Pure Python + one dependency (`pyyaml`).
 | `void-sentinel scan` | Quick authorized test + opens Purple Team HTML report | Authorized only |
 | `void-sentinel full` | Full authorized test + opens Purple Team HTML report | Authorized only |
 | `void-sentinel list` | List all available tests (`--platform all` for Windows & Linux) | None |
+| `void-sentinel tui` | Interactive Terminal UI (optional `.[watch]` extras) | None (prompts before live runs) |
+| `void-sentinel watch` | Live Watch mode (packets, connections, processes — read-only) | None (prompts before firing keys `1`–`5`) |
 | `void-sentinel gui` | Open the Desktop GUI | None |
+
+### Optional: Interactive Terminal UI (`tui`) & Live Watch (`watch`)
+
+Want a live, Wireshark-inspired terminal monitor for packets, new connections, and new processes (powered by `textual`, `psutil`, and `scapy`)?
+
+```bash
+# Linux / Kali / Ubuntu (adds optional watch deps inside .venv)
+bash install.sh --with-watch
+
+# Windows (PowerShell)
+.\install.ps1 -WithWatch
+
+# Or inside an existing venv:
+pip install -e ".[watch]"
+
+void-sentinel tui      # Full keyboard-navigable terminal UI (d/e/w/h/q)
+void-sentinel watch    # Jump straight into Live Watch mode
+```
+
+*Note: On Linux, packet capture needs raw socket access (`sudo` or `cap_net_raw`). Without it, Watch mode gracefully keeps the connection and process monitors running.*
 
 ### Power-User / Nmap-Style Flags
 

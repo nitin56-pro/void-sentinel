@@ -1,0 +1,6 @@
+# Optional dependencies for VOID SENTINEL TUI & Live Watch mode
+# Install with: pip install -r requirements-watch.txt
+# Or:           pip install -e ".[watch]"
+textual>=0.80.0
+psutil>=5.9.0
+scapy>=2.5.0

@@ -1,5 +1,7 @@
 ﻿# VOID SENTINEL — One-Command Installer for Windows (PowerShell)
 # Creates an isolated .venv so your system Python stays clean.
+# Optional: pass -WithWatch to also install TUI & Live Watch dependencies.
+param([switch]$WithWatch)
 $ErrorActionPreference = "Stop"
 
 $AppDir = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -31,7 +33,12 @@ if (-not (Test-Path $VenvPy)) {
 
 Write-Host "[2/2] Installing VOID SENTINEL inside .venv..."
 & $VenvPy -m pip install --quiet --upgrade pip | Out-Null
-& $VenvPy -m pip install --quiet -e $AppDir
+if ($WithWatch) {
+    Write-Host "      (including optional TUI & Live Watch: textual, psutil, scapy)"
+    & $VenvPy -m pip install --quiet -e "${AppDir}[watch]"
+} else {
+    & $VenvPy -m pip install --quiet -e $AppDir
+}
 
 Write-Host ""
 Write-Host "==========================================================" -ForegroundColor Green
